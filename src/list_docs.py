@@ -7,24 +7,14 @@ Usage:
     python src/list_docs.py
 """
 
-import chromadb
-
-CHROMA_DIR = "chroma_db"
-COLLECTION_NAME = "documents"
+from store import get_pages_by_source
 
 
 def main():
-    client = chromadb.PersistentClient(path=CHROMA_DIR)
-    collection = client.get_or_create_collection(COLLECTION_NAME)
-
-    if collection.count() == 0:
+    by_source = get_pages_by_source()
+    if not by_source:
         print("No documents ingested yet. Run ingest.py first.")
         return
-
-    data = collection.get()
-    by_source: dict[str, list[int]] = {}
-    for meta in data["metadatas"]:
-        by_source.setdefault(meta["source"], []).append(meta["page"])
 
     print(f"{len(by_source)} document(s) ingested:\n")
     for source, pages in sorted(by_source.items()):

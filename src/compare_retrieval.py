@@ -9,13 +9,9 @@ Usage:
 
 import sys
 
-import chromadb
-from sentence_transformers import SentenceTransformer
-
 from retrieve import hybrid_retrieve
+from store import get_collection, get_embedding_model
 
-CHROMA_DIR = "chroma_db"
-COLLECTION_NAME = "documents"
 TOP_K = 3
 
 
@@ -38,11 +34,8 @@ def main():
 
     question = sys.argv[1]
 
-    model = SentenceTransformer("all-MiniLM-L6-v2")
-    query_embedding = model.encode([question]).tolist()[0]
-
-    chroma_client = chromadb.PersistentClient(path=CHROMA_DIR)
-    collection = chroma_client.get_or_create_collection(COLLECTION_NAME)
+    query_embedding = get_embedding_model().encode([question]).tolist()[0]
+    collection = get_collection()
 
     if collection.count() == 0:
         print("No documents found. Run ingest.py first.")
