@@ -8,6 +8,7 @@ Usage:
     streamlit run app.py
 """
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -17,7 +18,8 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from ingest import ingest_document  # noqa: E402
-from pipeline import answer_question, get_collection  # noqa: E402
+from pipeline import answer_question  # noqa: E402
+from store import get_pages_by_source  # noqa: E402
 
 st.set_page_config(page_title="Multi-Document Audit", page_icon="📄", layout="wide")
 st.title("📄 Multi-Document Audit & Grounded RAG")
@@ -27,15 +29,12 @@ st.caption(
 )
 
 
-def get_ingested_sources() -> dict[str, list[int]]:
-    collection = get_collection()
-    if collection.count() == 0:
-        return {}
-    data = collection.get()
-    by_source: dict[str, list[int]] = {}
-    for meta in data["metadatas"]:
-        by_source.setdefault(meta["source"], []).append(meta["page"])
-    return by_source
+# On Streamlit Cloud the key lives in the app's secrets rather than in .env
+try:
+    if "GEMINI_API_KEY" in st.secrets:
+        os.environ.setdefault("GEMINI_API_KEY", st.secrets["GEMINI_API_KEY"])
+except FileNotFoundError:
+    pass
 
 
 with st.sidebar:
@@ -47,18 +46,19 @@ with st.sidebar:
     if uploaded_files and st.button("Ingest uploaded files"):
         with st.spinner("Chunking and embedding..."):
             for uploaded_file in uploaded_files:
-                suffix = Path(uploaded_file.name).suffix
-                with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-                    tmp.write(uploaded_file.getvalue())
-                    tmp_path = Path(tmp.name)
-                # Store under the original filename so citations show the real name.
-                target_path = tmp_path.with_name(uploaded_file.name)
-                tmp_path.rename(target_path)
-                num_chunks = ingest_document(target_path)
-                st.success(f"{uploaded_file.name}: {num_chunks} chunks stored")
+                # Keep the original filename so citations show the real name.
+                with tempfile.TemporaryDirectory() as folder:
+                    path = Path(folder) / Path(uploaded_file.name).name
+                    path.write_bytes(uploaded_file.getvalue())
+                    try:
+                        num_chunks = ingest_document(path)
+                    except ValueError as e:
+                        st.error(str(e))
+                    else:
+                        st.success(f"{uploaded_file.name}: {num_chunks} chunks stored")
 
     st.divider()
-    sources = get_ingested_sources()
+    sources = get_pages_by_source()
     if sources:
         st.subheader(f"{len(sources)} document(s) ingested")
         for name, pages in sorted(sources.items()):
@@ -74,16 +74,18 @@ question = st.text_input("Ask a question about the ingested documents", placehol
 ask_clicked = st.button("Ask", type="primary")
 
 if ask_clicked:
-    if not get_ingested_sources():
+    if not sources:
         st.error("No documents ingested yet. Upload one in the sidebar first.")
     elif not question.strip():
         st.error("Type a question first.")
+    elif scope_to_selection and not selected_sources:
+        st.error("Choose at least one document in the sidebar, or untick the scope box.")
     else:
         with st.spinner("Retrieving and generating..."):
             try:
                 result = answer_question(
                     question,
-                    sources=selected_sources if (scope_to_selection and selected_sources) else None,
+                    sources=selected_sources if scope_to_selection else None,
                 )
             except RuntimeError as e:
                 st.error(str(e))
