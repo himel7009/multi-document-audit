@@ -43,12 +43,14 @@ Multi_Document_Audit/
 ├── data/                    sample documents used for local testing
 ├── logs/                    per-query JSONL logs (gitignored — local only)
 ├── src/
+│   ├── store.py             shared: where documents are stored, and the embedding model
 │   ├── ingest.py            load a .txt/.pdf, chunk by paragraph, embed, store in ChromaDB
 │   ├── retrieve.py          hybrid retrieval: dense + BM25 -> RRF fusion -> cross-encoder rerank
 │   ├── pipeline.py          shared core: embed -> retrieve -> generate -> evaluate -> log (used by CLI + UI)
 │   ├── ask.py               CLI: ask a question (optionally scoped to specific docs with --doc)
 │   ├── list_docs.py         list what's currently ingested
 │   └── compare_retrieval.py naive dense-only vs hybrid+rerank, side by side
+├── tests/                   offline checks (stand-in models, no API key needed)
 ├── requirements.txt
 ├── .env.example
 ├── ROADMAP.md               the phased build plan — the real log of what was built, broke, and was learned
@@ -101,6 +103,18 @@ streamlit run app.py
 
 Upload documents in the sidebar, optionally scope a question to specific ones, and ask — the UI calls the
 exact same `src/pipeline.py` functions as the CLI, so there's no second implementation to keep in sync.
+
+### Deploying it
+
+It runs on [Streamlit Community Cloud](https://share.streamlit.io) with `app.py` as the main file and
+`GEMINI_API_KEY` in the app's secrets. **Keep the app private** (Settings > Sharing): everyone who opens it sees
+the same uploaded documents and spends the same Gemini key. Uploaded documents are also lost when the app restarts.
+
+### Tests
+
+```bash
+pip install pytest && pytest
+```
 
 ### Stack so far
 

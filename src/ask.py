@@ -17,7 +17,10 @@ from pipeline import answer_question
 def parse_args(argv: list[str]) -> tuple[str, list[str] | None]:
     if "--doc" in argv:
         idx = argv.index("--doc")
-        doc_names = argv[idx + 1].split(",")
+        if idx + 1 == len(argv):
+            print("--doc needs a filename, e.g. --doc vendor_contract_a.txt")
+            sys.exit(1)
+        doc_names = [name.strip() for name in argv[idx + 1].split(",") if name.strip()]
         question_parts = argv[:idx] + argv[idx + 2 :]
         return " ".join(question_parts), doc_names
     return " ".join(argv), None
